@@ -2,6 +2,13 @@
 
 Old School RuneScape keys for your Elgato Stream Deck. Works with RuneLite as it is: no RuneLite plugin needed. Windows only.
 
+> **This plugin is vibe-coded.** OpenAI Codex wrote the fixes below.
+
+## What changed
+
+- Dead crops no longer trigger a **READY** alert. A patch group with only dead crops shows **DEAD**. Healthy crops still determine the countdown when a group has both.
+- With **Any account** selected, a Time Tracking key remembers which account supplied the displayed item. Pressing the key focuses that account. If its window has closed, the helper leaves your current window in front.
+
 ## Keys
 
 **Idle Alert** flashes red with a timer when RuneLite's Idle Notifier fires, and orange if it fires again a minute or more later (usually the logout warning). Pressing a key or moving the mouse in RuneLite clears it, and so does pressing the Stream Deck key. If the client logs out while the alert is showing, the key turns purple.

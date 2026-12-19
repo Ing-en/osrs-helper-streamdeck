@@ -74,8 +74,11 @@ public class RuneLiteWatcher : NativeWindow {
 	static void Focus(string account) {
 		IntPtr match = IntPtr.Zero;
 		foreach (var h in Windows()) {
-			if (match == IntPtr.Zero) match = h;
-			if (account.Length > 0 && Title(h).Replace('\u00A0', ' ') == "RuneLite - " + account) { match = h; break; }
+			// A named client may have closed since the key was drawn. Never focus a different account.
+			if (account.Length == 0 || String.Equals(Title(h).Replace('\u00A0', ' '), "RuneLite - " + account, StringComparison.OrdinalIgnoreCase)) {
+				match = h;
+				break;
+			}
 		}
 		if (match == IntPtr.Zero) return;
 		if (IsIconic(match)) ShowWindow(match, 9);

@@ -1,5 +1,6 @@
 import { idleStates } from "./idle";
 import { readAccounts } from "./runelite";
+import { selectTracked, type TrackedSelection } from "./tracking";
 
 /** Key setting value for watching every account. */
 export const ANY_ACCOUNT = "any";
@@ -125,18 +126,8 @@ export function pickIdle(snap: Snapshot | undefined, account: string | undefined
 }
 
 /** A tracked item from the chosen account, or from the most recently played account that has it. */
-export function pickTracked(snap: Snapshot | undefined, account: string | undefined, id: string | undefined): TrackedItem | undefined {
-	if (!id) {
-		return undefined;
-	}
-	const accounts = isAny(account) ? snap?.accounts ?? [] : [findAccount(snap, account)].filter((a) => a !== undefined);
-	for (const a of accounts) {
-		const item = a.tracking.find((t) => t.id === id);
-		if (item) {
-			return item;
-		}
-	}
-	return undefined;
+export function pickTracked(snap: Snapshot | undefined, account: string | undefined, id: string | undefined): TrackedSelection | undefined {
+	return selectTracked(snap?.accounts ?? [], id, isAny(account) ? undefined : account);
 }
 
 /** Names for the account dropdown, with "Any account" first. */

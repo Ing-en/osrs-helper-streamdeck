@@ -5,6 +5,7 @@ import path from "node:path";
 import farming from "./farming-data.json";
 import { parseProperties } from "./properties";
 import type { TrackedItem } from "./state";
+import { patchSummary, type Prediction } from "./tracking";
 
 /**
  * Reads what RuneLite's Time Tracking plugin has saved to disk and makes the same predictions its Overview tab shows.
@@ -166,8 +167,6 @@ class Profile {
 	}
 }
 
-type Prediction = { produce: string; crop: string; done: number };
-
 /** FarmingTracker.predictPatch */
 function predict(profile: Profile, patchKey: string): Prediction | undefined {
 	const stored = profile.get(patchKey);
@@ -209,29 +208,14 @@ function farmingItems(profile: Profile, preferSoonest: boolean, nowSeconds: numb
 		const name = TAB_NAMES[tab] ?? tab;
 		const label = name.replace(" Patches", "").toUpperCase();
 
-		let extremum = preferSoonest ? Number.MAX_SAFE_INTEGER : 0;
-		let allUnknown = true;
-		let allEmpty = true;
-		let diseased = false;
+		const patches: Prediction[] = [];
 		for (const key of patchKeys) {
 			const p = predict(profile, key);
-			if (!p || (PRODUCE[p.produce]?.itemId ?? -1) < 0) {
-				continue;
-			}
-			allUnknown = false;
-			// Disease needs curing before it kills the crop
-			diseased ||= p.crop === "DISEASED";
-			if (p.produce !== "WEEDS" && p.produce !== "SCARECROW" && p.crop !== "EMPTY" && p.crop !== "FILLING") {
-				allEmpty = false;
-				extremum = preferSoonest ? Math.min(extremum, p.done) : Math.max(extremum, p.done);
+			if (p && (PRODUCE[p.produce]?.itemId ?? -1) >= 0) {
+				patches.push(p);
 			}
 		}
-
-		if (allUnknown) {
-			return item(id, name, label, "unknown");
-		}
-		const summary = allEmpty ? item(id, name, label, "empty") : countdown(id, name, label, extremum, nowSeconds);
-		return diseased ? { ...summary, problem: "diseased" } : summary;
+		return { ...item(id, name, label, "unknown"), ...patchSummary(patches, preferSoonest, nowSeconds) };
 	});
 }
 

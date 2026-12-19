@@ -22,6 +22,7 @@ import {
 	type TrackedItem
 } from "../state";
 import { refresh, snapshot, type Ticking } from "../ticker";
+import type { TrackedSelection } from "../tracking";
 import { HALF_PERIOD } from "./idle-alert";
 
 type Settings = {
@@ -46,6 +47,7 @@ const RESET_SAVE_SLACK_MILLIS = 10 * 60_000;
 export class TimeTracking extends SingletonAction<Settings> implements Ticking {
 	private readonly settings = new Map<string, Settings>();
 	private readonly lastImage = new Map<string, string>();
+	private readonly displayed = new Map<string, TrackedSelection>();
 	// Keys whose "ready" flash was stopped by pressing them; cleared once the item stops being ready
 	private readonly dismissed = new Set<string>();
 	/**
@@ -66,11 +68,18 @@ export class TimeTracking extends SingletonAction<Settings> implements Ticking {
 
 	override onWillDisappear(ev: WillDisappearEvent<Settings>): void {
 		this.settings.delete(ev.action.id);
+		this.displayed.delete(ev.action.id);
 		this.lastImage.delete(ev.action.id);
 		refresh();
 	}
 
 	override async onDidReceiveSettings(ev: DidReceiveSettingsEvent<Settings>): Promise<void> {
+		const previous = this.settings.get(ev.action.id);
+		if (previous?.account !== ev.payload.settings.account || previous?.item !== ev.payload.settings.item) {
+			this.displayed.delete(ev.action.id);
+			this.birdHouseResets.delete(ev.action.id);
+			this.dismissed.delete(ev.action.id);
+		}
 		this.settings.set(ev.action.id, ev.payload.settings);
 		this.lastImage.delete(ev.action.id);
 		// Another account may track different timers
@@ -79,7 +88,8 @@ export class TimeTracking extends SingletonAction<Settings> implements Ticking {
 
 	override onKeyDown(ev: KeyDownEvent<Settings>): void {
 		const { account, item: id } = ev.payload.settings;
-		const item = pickTracked(snapshot(), account, id);
+		const selected = this.displayed.get(ev.action.id) ?? pickTracked(snapshot(), account, id);
+		const item = selected?.item;
 		const state = item && effectiveState(item);
 		if (item?.id === "birdhouse" && (state === "ready" || state === "empty")) {
 			// Pressed after collecting and re-seeding them in game
@@ -87,8 +97,8 @@ export class TimeTracking extends SingletonAction<Settings> implements Ticking {
 		} else if (state === "ready") {
 			this.dismissed.add(ev.action.id);
 		}
-		if (ev.payload.settings.focusOnPress !== false) {
-			focusRuneLite(isAny(account) ? snapshot()?.accounts[0]?.name : account);
+		if (ev.payload.settings.focusOnPress !== false && selected) {
+			focusRuneLite(selected.account);
 		}
 	}
 
@@ -111,7 +121,18 @@ export class TimeTracking extends SingletonAction<Settings> implements Ticking {
 				continue;
 			}
 			const settings = this.settings.get(a.id) ?? {};
-			const item = this.withBirdHouseReset(a.id, pickTracked(snap, settings.account, settings.item) ?? placeholder(settings.item));
+			const selected = pickTracked(snap, settings.account, settings.item);
+			const previous = this.displayed.get(a.id);
+			if (previous && previous.account !== selected?.account) {
+				this.birdHouseResets.delete(a.id);
+				this.dismissed.delete(a.id);
+			}
+			if (selected) {
+				this.displayed.set(a.id, selected);
+			} else {
+				this.displayed.delete(a.id);
+			}
+			const item = this.withBirdHouseReset(a.id, selected?.item ?? placeholder(settings.item));
 
 			if (effectiveState(item) !== "ready") {
 				this.dismissed.delete(a.id);
@@ -119,8 +140,8 @@ export class TimeTracking extends SingletonAction<Settings> implements Ticking {
 			const flash = settings.flashWhenReady !== false && !this.dismissed.has(a.id);
 
 			const look = trackedLook(item, on, flash);
-			if (!isAny(settings.account)) {
-				look.top = findAccount(snap, settings.account)?.name ?? settings.account;
+			if (!isAny(settings.account) || (snap?.accounts.length ?? 0) > 1) {
+				look.top = selected?.account ?? findAccount(snap, settings.account)?.name ?? (isAny(settings.account) ? undefined : settings.account);
 			}
 
 			const image = renderKey(look);
